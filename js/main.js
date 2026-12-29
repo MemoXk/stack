@@ -1,0 +1,75 @@
+import * as store from './store.js';
+import { state, hasPlan } from './model.js';
+import { actions, changes, submits, html, icon, toast, clearFail } from './ui.js';
+import { today } from './dates.js';
+import { restBlock, tick } from './rest.js';
+import { mountCharts } from './charts.js';
+import { sync } from './sync-client.js';
+import { todayView } from './views/today.js';
+import { foodView } from './views/food.js';
+import { progressView } from './views/progress.js';
+import { planView, welcomeView } from './views/plan.js';
+
+const VIEWS = { today: todayView, food: foodView, progress: progressView, plan: planView };
+const TABS = [['today', 'Today'], ['food', 'Food'], ['progress', 'Progress'], ['plan', 'Plan']];
+const app = document.getElementById('app'), bar = document.getElementById('bar');
+document.getElementById('restbar').innerHTML = restBlock();
+
+function render() {
+  app.removeAttribute('aria-busy');
+  const ready = hasPlan();
+  app.innerHTML = ready ? VIEWS[state.tab]() : welcomeView();
+  bar.hidden = !ready;
+  bar.innerHTML = html`${TABS.map(([id, name]) => html`<button data-act="tab" data-tab="${id}" ${id === state.tab && html`aria-current="page"`}>${icon(id)}<span>${name}</span></button>`)}`;
+  mountCharts(app); tick();
+}
+
+// Redrawing in the middle of a tap or while typing would lose the tap or the keyboard, so wait.
+let pending = false, pressing = false;
+const typing = () => app.contains(document.activeElement) && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
+const flush = () => { if (pending && !pressing && !typing()) { pending = false; render(); } };
+const schedule = () => { pending = true; setTimeout(flush); };
+addEventListener('pointerdown', () => { pressing = true; }, true);
+for (const e of ['pointerup', 'pointercancel']) addEventListener(e, () => setTimeout(() => { pressing = false; flush(); }, 60), true);
+app.addEventListener('focusout', () => setTimeout(flush, 80));
+
+document.addEventListener('click', e => { const el = e.target.closest('[data-act]'); if (el && !el.disabled) actions[el.dataset.act]?.(el, render); });
+document.addEventListener('change', e => { const el = e.target.closest('[data-change]'); if (el) changes[el.dataset.change]?.(el, render); });
+document.addEventListener('submit', e => { const f = e.target.closest('[data-submit]'); if (f) { e.preventDefault(); clearFail(f); submits[f.dataset.submit]?.(f, render); } });
+
+const swap = fn => (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches ? document.startViewTransition(fn) : fn());
+actions.tab = el => { if (el.dataset.tab === 'today' && state.tab === 'today') state.date = today(); swap(() => { state.tab = el.dataset.tab; render(); scrollTo(0, 0); }); };
+actions['go-date'] = el => { state.date = el.dataset.date; render(); };
+
+let warned = false, syncTimer, openedOn = today();
+store.subscribe(local => {
+  schedule();
+  if (local) { clearTimeout(syncTimer); syncTimer = setTimeout(() => sync.sync(), 1500); }
+  if (!store.durable && !warned) { warned = true; toast("This browser isn't saving. Turn off private browsing, or free up space."); }
+});
+sync.subscribe(() => { if (state.tab === 'plan' || !hasPlan()) schedule(); });
+
+const wake = () => {
+  if (document.visibilityState !== 'visible') return;
+  if (today() !== openedOn) { if (state.date === openedOn) state.date = today(); openedOn = today(); schedule(); }
+  sync.sync();
+};
+document.addEventListener('visibilitychange', wake);
+addEventListener('online', wake);
+setInterval(wake, 5 * 60_000);
+let lastW = innerWidth;
+addEventListener('resize', () => { if (innerWidth !== lastW) { lastW = innerWidth; schedule(); } });
+
+await store.open();
+render();
+if (!store.durable) { warned = true; toast("This browser isn't saving. Turn off private browsing, or free up space."); }
+sync.sync();
+
+// Offline support. On localhost add ?sw to the address, so it doesn't get in the way of editing.
+const local = ['localhost', '127.0.0.1'].includes(location.hostname);
+if ('serviceWorker' in navigator && (!local || location.search.includes('sw'))) {
+  const hadOne = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadOne) toast('A new version is ready.', { act: 'reload', label: 'Reload' }); });
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+actions.reload = () => location.reload();

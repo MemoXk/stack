@@ -1,0 +1,62 @@
+/* Layer 1: Core Colors. Raw values live here and nowhere else. */
+:root {
+  --primary-00: #FEF8F6; --primary-50: #FCECE9; --primary-100: #F9DED7; --primary-150: #F7CFC5; --primary-200: #F4BCAE; --primary-300: #EE9B86; --primary-350: #EC8C74; --primary-400: #E9795D; --primary-450: #E66747; --primary-500: #E2502C; --primary-600: #BC3A1A; --primary-700: #9D3115; --primary-800: #7E2711; --primary-850: #67200E; --primary-900: #51190B; --primary-950: #361107; --primary-1000: #1B0804;
+  --grayscale-00: #FFFFFF; --grayscale-50: #F6F6F6; --grayscale-100: #EFEFEF; --grayscale-150: #E8E8E8; --grayscale-200: #DEDEDE; --grayscale-250: #D2D2D2; --grayscale-300: #BEBEBE; --grayscale-400: #9B9B9B; --grayscale-450: #8A8A8A; --grayscale-500: #767676; --grayscale-600: #666666; --grayscale-700: #454545; --grayscale-750: #313131; --grayscale-800: #272727; --grayscale-850: #1F1F1F; --grayscale-870: #181818; --grayscale-900: #121212; --grayscale-950: #0A0A0A; --grayscale-1000: #000000;
+  --red-00: #FDF6F8; --red-50: #FBE9ED; --red-100: #F8D8DE; --red-150: #F5C7D0; --red-200: #F1B1BE; --red-300: #EA8A9D; --red-400: #E3637D; --red-500: #DB3355; --red-600: #B6203E; --red-700: #981B34; --red-800: #791529; --red-850: #641222; --red-900: #4E0E1B; --red-950: #340912; --red-1000: #1A0509;
+  --grayscale-alpha-700-16: rgb(69 69 69 / 16%); --grayscale-alpha-700-24: rgb(69 69 69 / 24%); --grayscale-alpha-700-40: rgb(69 69 69 / 40%); --grayscale-alpha-700-64: rgb(69 69 69 / 64%); --grayscale-alpha-700-80: rgb(69 69 69 / 80%);
+}
+
+/* Layer 2: Color System. Every value is an alias, light first, dark second.
+   An element with color-scheme: dark shows the dark mode, whatever the phone is set to. */
+:root {
+  color-scheme: light dark;
+  --surface-primary: light-dark(var(--grayscale-50), var(--grayscale-870));
+  --surface-primary-hover: light-dark(var(--grayscale-150), var(--grayscale-800));
+  --surface-primary-subtle: light-dark(var(--grayscale-00), var(--grayscale-850));
+  --surface-secondary: light-dark(var(--grayscale-150), var(--grayscale-800));
+  --surface-secondary-hover: light-dark(var(--grayscale-200), var(--grayscale-700));
+  --surface-secondary-subtle: light-dark(var(--grayscale-250), var(--grayscale-750));
+  --surface-inverted: light-dark(var(--grayscale-870), var(--grayscale-00));
+  --surface-inverted-hover: light-dark(var(--grayscale-750), var(--grayscale-250));
+  --action-primary: light-dark(var(--primary-600), var(--primary-600));
+  --action-primary-hover: light-dark(var(--primary-700), var(--primary-700));
+  --action-primary-click: light-dark(var(--primary-800), var(--primary-800));
+  --action-primary-disabled: light-dark(var(--grayscale-500), var(--grayscale-700));
+  --action-secondary: light-dark(var(--grayscale-150), var(--grayscale-750));
+  --action-secondary-hover: light-dark(var(--grayscale-200), var(--grayscale-700));
+  --action-secondary-click: light-dark(var(--grayscale-250), var(--grayscale-600));
+  --text-primary: light-dark(var(--grayscale-900), var(--grayscale-50));
+  --text-secondary: light-dark(var(--grayscale-700), var(--grayscale-200));
+  --text-tertiary: light-dark(var(--grayscale-600), var(--grayscale-400));
+  --text-primary-disabled: light-dark(var(--grayscale-500), var(--grayscale-500));
+  --text-inverted: light-dark(var(--grayscale-00), var(--grayscale-850));
+  --text-error: light-dark(var(--red-700), var(--red-300));
+  --text-hero-from: light-dark(var(--grayscale-1000), var(--grayscale-00));
+  --text-hero-to: light-dark(var(--grayscale-600), var(--grayscale-400));
+  --icon-default: light-dark(var(--grayscale-900), var(--grayscale-50));
+  --icon-secondary: light-dark(var(--grayscale-700), var(--grayscale-200));
+  --icon-inverted: light-dark(var(--grayscale-00), var(--grayscale-850));
+  --icon-error: light-dark(var(--red-700), var(--red-300));
+  --border-primary: light-dark(var(--grayscale-200), var(--grayscale-750));
+  --border-action-primary: light-dark(var(--primary-600), var(--primary-400));
+  --border-action-secondary: light-dark(var(--grayscale-500), var(--grayscale-500));
+  --border-error: light-dark(var(--red-600), var(--red-400));
+  --overlay-xlg: var(--grayscale-alpha-700-80);
+}
+
+/* Spacing, radius, type */
+:root {
+  --spacing-0: 0px; --spacing-25: 2px; --spacing-50: 4px; --spacing-75: 8px; --spacing-100: 12px; --spacing-200: 16px; --spacing-300: 24px; --spacing-400: 32px; --spacing-500: 40px; --spacing-600: 48px; --spacing-700: 64px; --spacing-800: 80px; --spacing-900: 96px;
+  --radius-0: 0px; --radius-2: 2px; --radius-4: 4px; --radius-6: 6px; --radius-8: 8px; --radius-12: 12px; --radius-16: 16px; --radius-24: 24px; --radius-full: 9999px;
+  --font: Geist, system-ui, sans-serif; --mono: "Geist Mono", ui-monospace, monospace;
+  --heading-1: 400 60px/60px var(--font); --heading-2: 400 48px/48px var(--font); --heading-3: 400 36px/40px var(--font); --heading-4: 400 30px/36px var(--font); --heading-5: 400 24px/32px var(--font); --heading-6: 400 20px/28px var(--font);
+  --title-1: 500 20px/28px var(--font); --title-2: 500 18px/28px var(--font); --title-3: 500 16px/24px var(--font); --title-4: 500 14px/20px var(--font); --title-5: 500 12px/16px var(--font);
+  --body-1: 600 16px/24px var(--font); --body-2: 500 16px/24px var(--font); --body-3: 400 16px/24px var(--font); --body-4: 600 14px/20px var(--font); --body-5: 500 14px/20px var(--font); --body-6: 400 14px/20px var(--font);
+  --caption-1: 500 14px/20px var(--font); --caption-2: 400 14px/20px var(--font); --caption-3: 600 12px/16px var(--font); --caption-4: 500 12px/16px var(--font); --caption-5: 400 12px/16px var(--font);
+  --button-lg: 600 18px/28px var(--font); --button-md: 600 16px/24px var(--font); --button-sm: 600 14px/20px var(--font); --button-xsm: 600 12px/16px var(--font);
+  /* Numbers only: logged sets, plates and the timer */
+  --data-1: 500 20px/28px var(--mono); --data-2: 500 16px/24px var(--mono); --data-3: 500 14px/20px var(--mono);
+  --ease: cubic-bezier(.22, 1, .36, 1); --layout: 500ms var(--ease); --color: 300ms var(--ease);
+}
+@font-face { font-family: Geist; src: url(fonts/Geist-Variable.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "Geist Mono"; src: url(fonts/GeistMono-Variable.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
