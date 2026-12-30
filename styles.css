@@ -131,7 +131,7 @@ textarea { display: block; width: 100%; border: 1px solid var(--border-action-se
 .rest.over { background: var(--action-primary); } .rest.over span { color: var(--text-primary); }
 #dock { color-scheme: dark; position: fixed; inset: auto 0 0; z-index: 5; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--spacing-75); width: min(100% - 32px, 440px); margin: 0 auto calc(var(--safe-b) * .6 + var(--spacing-100)); }
 #restbar .rest { border: 1px solid var(--border-action-secondary); }
-#bar { display: grid; grid-template-columns: repeat(4, 1fr); padding: var(--spacing-75); border-radius: var(--radius-24); background: var(--surface-primary-subtle); border: 1px solid var(--border-primary); }
+#bar { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); padding: var(--spacing-75); border-radius: var(--radius-24); background: var(--surface-primary-subtle); border: 1px solid var(--border-primary); }
 #bar button { display: grid; justify-items: center; min-height: 48px; padding: var(--spacing-50) 0; border-radius: var(--radius-16); font: var(--caption-4); color: var(--text-tertiary); } #bar [aria-current] { font: var(--caption-3); color: var(--text-primary); background: var(--surface-secondary-subtle); }
 
 /* ---- food ---- */

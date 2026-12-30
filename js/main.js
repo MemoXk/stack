@@ -8,10 +8,11 @@ import { sync } from './sync-client.js';
 import { todayView } from './views/today.js';
 import { foodView } from './views/food.js';
 import { progressView } from './views/progress.js';
-import { planView, welcomeView } from './views/plan.js';
+import { planView } from './views/plan.js';
+import { settingsView, welcomeView } from './views/settings.js';
 
-const VIEWS = { today: todayView, food: foodView, progress: progressView, plan: planView };
-const TABS = [['today', 'Today'], ['food', 'Food'], ['progress', 'Progress'], ['plan', 'Plan']];
+const VIEWS = { today: todayView, food: foodView, progress: progressView, plan: planView, settings: settingsView };
+const TABS = [['today', 'Today'], ['food', 'Food'], ['progress', 'Progress'], ['plan', 'Plan'], ['settings', 'Settings']];
 const app = document.getElementById('app'), bar = document.getElementById('bar');
 document.getElementById('restbar').innerHTML = restBlock();
 
@@ -47,14 +48,25 @@ store.subscribe(local => {
   if (local) { clearTimeout(syncTimer); syncTimer = setTimeout(() => sync.sync(), 1500); }
   if (!store.durable && !warned) { warned = true; toast("This browser isn't saving. Turn off private browsing, or free up space."); }
 });
-sync.subscribe(() => { if (state.tab === 'plan' || !hasPlan()) schedule(); });
+sync.subscribe(() => { if (state.tab === 'settings' || !hasPlan()) schedule(); });
+
+// The day changes at midnight, also while the app is open. An open exercise or form is left alone until you close it.
+const checkDay = () => {
+  const now = today();
+  if (now === openedOn || document.getElementById('sheet').open) return;
+  if (state.date === openedOn) state.date = now;
+  openedOn = now; schedule();
+};
+setInterval(checkDay, 5000);
 
 const wake = () => {
   if (document.visibilityState !== 'visible') return;
-  if (today() !== openedOn) { if (state.date === openedOn) state.date = today(); openedOn = today(); schedule(); }
+  checkDay();
   sync.sync();
+  navigator.serviceWorker?.getRegistration().then(r => r?.update()).catch(() => {}); // look for a new version
 };
 document.addEventListener('visibilitychange', wake);
+addEventListener('pageshow', checkDay);
 addEventListener('online', wake);
 setInterval(wake, 5 * 60_000);
 let lastW = innerWidth;
