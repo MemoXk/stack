@@ -23,24 +23,27 @@ export function openSheet(render, opts = {}) {
   opts.onMount?.(dlg);
 }
 export function redrawSheet() { if (sheet) { dlg.innerHTML = sheet.render(); sheet.onMount?.(dlg); } }
-export const closeSheet = () => dlg.close();
-dlg.addEventListener('close', () => {
-  const s = sheet; sheet = null; dlg.innerHTML = '';
+// Tidy up at once. The browser's own close event comes later, and must not touch a sheet opened since.
+function tidy() {
+  const s = sheet; if (!s) return;
+  sheet = null; dlg.innerHTML = '';
   document.documentElement.classList.remove('locked');
-  s?.onClose?.();
-});
-dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
+  s.onClose?.();
+}
+export function closeSheet() { tidy(); if (dlg.open) dlg.close(); }
+dlg.addEventListener('close', () => { if (!dlg.open) tidy(); });
+dlg.addEventListener('click', e => { if (e.target === dlg) closeSheet(); });
 actions['sheet-close'] = closeSheet;
 
 let toastTimer;
-export function toast(text, { act, label } = {}) {
+export function toast(text, { act, label, ms = 2600 } = {}) {
   document.getElementById('toast')?.remove();
   const el = document.createElement('div');
   el.id = 'toast'; el.setAttribute('role', 'status');
   el.innerHTML = html`<span>${text}</span>${act && html`<button data-act="${act}">${label}</button>`}`;
   (dlg.open ? dlg : document.body).append(el);
   clearTimeout(toastTimer);
-  if (!act) toastTimer = setTimeout(() => el.remove(), 2600);
+  if (!act) toastTimer = setTimeout(() => el.remove(), ms);
 }
 // Shows what to fix right under the field, and takes you there.
 export function fail(form, name, text) {

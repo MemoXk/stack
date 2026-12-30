@@ -14,6 +14,12 @@ export const round = (n, d = 2) => Math.round((n + Number.EPSILON) * 10 ** d) / 
 export const num = (n, d = 2) => String(round(n, d));
 export const thousands = n => Math.round(n).toLocaleString('en-US');
 
+// Minutes from the first set to the last. Nothing if the times are missing or not one session.
+export function minutesBetween(times) {
+  const t = times.filter(Boolean), m = Math.round((Math.max(...t) - Math.min(...t)) / 60_000);
+  return t.length > 1 && m >= 1 && m <= 240 ? m : null;
+}
+
 export const setsText = sets => sets.map(s => `${num(s.w)}×${s.r}`).join(', ');
 
 // Epley estimate. One number that moves when either weight or reps go up.

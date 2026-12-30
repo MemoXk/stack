@@ -2,6 +2,7 @@
 import * as store from './store.js';
 import { EMPTY_PLAN } from './plan-data.js';
 import { today, monday, weekday } from './dates.js';
+import { minutesBetween } from './calc.js';
 
 export const state = { tab: 'today', date: today() };
 
@@ -40,5 +41,6 @@ export function dayProgress(date, day = dayFor(date)) {
   const done = day.items.reduce((n, i) => n + Math.min(i.sets, liftOn(date, i.ex)?.sets.length ?? 0), 0);
   return { done, total };
 }
+export const workoutMinutes = (date, day) => minutesBetween(day.items.flatMap(i => (liftOn(date, i.ex)?.sets ?? []).map(s => s.t)));
 export const foodOn = date => store.get('food', date) ?? { date, items: {}, extras: [], supps: {} };
 export const saveFood = f => store.put('food', f.date, f);

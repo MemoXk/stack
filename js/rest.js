@@ -12,7 +12,8 @@ export function startRest(minutes, next) {
   try { audio ??= new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch { /* silent */ }
 }
 actions['rest-add'] = () => { if (!rest) return; rest.end = Math.max(rest.end, Date.now()) + 30_000; rest.total = Math.max(rest.total, rest.end - Date.now()); rest.rang = false; save(); tick(); };
-actions['rest-skip'] = () => { rest = null; save(); tick(); };
+export function stopRest() { rest = null; save(); tick(); }
+actions['rest-skip'] = stopRest;
 
 function ring() {
   navigator.vibrate?.([120, 80, 120]);

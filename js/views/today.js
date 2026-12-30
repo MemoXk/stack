@@ -1,6 +1,6 @@
 import { html, icon, actions, changes, openSheet, closeSheet, sheetHead, toast } from '../ui.js';
 import * as store from '../store.js';
-import { state, getPlan, dayFor, dayProgress, liftOn, lifts, checkins } from '../model.js';
+import { state, getPlan, dayFor, dayProgress, workoutMinutes, liftOn, lifts, checkins } from '../model.js';
 import { today, addDays, DAYS } from '../dates.js';
 import { parseNum, num, setsText, lastSession } from '../calc.js';
 import { openStation } from './station.js';
@@ -43,7 +43,7 @@ function workout(plan, day, date, future) {
   const next = day.items.find(i => (liftOn(date, i.ex)?.sets.length ?? 0) < i.sets);
   return html`<section class="work"><div class="work-head"><h2>${day.name}</h2>
       <button class="link" data-act="pick-day">Change</button>
-      <p>${done === 0 ? `${total} sets, ${day.items.length} exercises` : done < total ? `${done} of ${total} sets done` : `All ${total} sets done`}</p></div>
+      <p>${done === 0 ? `${total} sets, ${day.items.length} exercises` : done < total ? `${done} of ${total} sets done` : `All ${total} sets done${workoutMinutes(date, day) ? ` in ${workoutMinutes(date, day)} min` : ''}`}</p></div>
     ${future ? html`<p class="hint">You can log this on ${DAYS[day.weekday]}. To do it sooner, open today and choose Change.</p>`
       : next && html`<button class="go" data-act="station" data-ex="${next.ex}">${done ? 'Continue with' : 'Start with'} ${plan.exercises[next.ex].name}</button>`}
     <ol class="card">${day.items.map(i => {
