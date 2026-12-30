@@ -1,6 +1,6 @@
 // One exercise, one screen: slide the stack to your weight, set the reps, log the set.
-import { html, icon, actions, openSheet, redrawSheet, closeSheet, toast } from '../ui.js';
-import { state, getPlan, dayFor, dayProgress, workoutMinutes, liftOn, saveLift, lifts, programStart } from '../model.js';
+import { html, icon, actions, openSheet, redrawSheet, closeSheet, toast, offerUndo } from '../ui.js';
+import { state, getPlan, dayFor, dayProgress, workoutMinutes, endedEarly, setEnded, liftOn, saveLift, lifts, programStart } from '../model.js';
 import { today, addDays } from '../dates.js';
 import { parseNum, num, round, prefill, lastSession, historyOf, readyToGoUp, setsText, weekTag } from '../calc.js';
 import { startRest, stopRest, restBlock, tick, keepAwake } from '../rest.js';
@@ -18,6 +18,17 @@ const nextItem = () => {
 
 // Training now, not filling in an older day. A session that runs past midnight still counts.
 const live = () => st.date === today() || (new Date().getHours() < 4 && st.date === addDays(today(), -1));
+
+// What the alert says about the coming set.
+function brief(it) {
+  const sets = liftOn(st.date, it.ex)?.sets ?? [], n = sets.length, prev = lastSession(lifts(), it.ex, st.day.id, st.date);
+  const go = prefill(prev, sets, it), name = getPlan().exercises[it.ex].name, rir = it.rir[n] ?? it.rir.at(-1);
+  return {
+    ex: it.ex, date: st.date,
+    title: n ? `${name}, set ${n + 1} of ${it.sets}` : `Next: ${name}`,
+    body: `${prev || n ? `${num(go.w)} kg × ${go.r}` : `${it.lo} to ${it.hi} reps`}, RIR ${rir}${n ? '' : `, set 1 of ${it.sets}`}.${prev ? ` Last time ${setsText(prev.sets)}` : ' First time.'}`,
+  };
+}
 
 // The last planned set ends the workout: no more rest, back to Today.
 function finish() {
@@ -120,14 +131,15 @@ actions.reps = el => { st.r = Math.max(0, Math.min(100, st.r + +el.dataset.d)); 
 actions['go-up'] = el => { st.w = +el.dataset.w; redrawSheet(); };
 actions['log-set'] = () => {
   if (st.r < 1) return toast('Add at least 1 rep before logging the set.');
-  const it = item(), sets = [...logged()], fixing = st.editing != null;
+  const it = item(), sets = [...logged()], fixing = st.editing != null, { name } = info();
   if (fixing) sets[st.editing] = { ...sets[st.editing], w: st.w, r: st.r };
   else sets.push({ w: st.w, r: st.r, ...(live() && { t: Date.now() }) });
-  saveLift({ date: st.date, day: st.day.id, ex: st.ex, name: info().name, sets });
+  saveLift({ date: st.date, day: st.day.id, ex: st.ex, name, sets });
+  if (endedEarly(st.date)) setEnded(st.date, st.day, false);
   st.editing = null; st.more = false;
   if (!fixing) {
     const next = sets.length < it.sets ? it : nextItem();
-    if (next && live()) startRest(it.rest, next === it ? `then set ${sets.length + 1}` : `then ${getPlan().exercises[next.ex].name}`);
+    if (next && live()) startRest(it.rest, next === it ? `then set ${sets.length + 1}` : `then ${getPlan().exercises[next.ex].name}`, brief(next));
     if (!next && live()) stopRest();
     navigator.vibrate?.(15);
   }
@@ -135,10 +147,25 @@ actions['log-set'] = () => {
   redrawSheet();
   if (!fixing) document.querySelector('.stack')?.classList.add('lift');
   // The last planned set ends the workout by itself. No delay, so a locked phone can't leave it half finished.
-  if (!fixing && sets.length === it.sets && !nextItem()) finish();
+  if (!fixing && sets.length === it.sets) {
+    const next = nextItem();
+    if (!next) return finish();
+    // On to the next exercise by itself, with a way back to fix a set or add one.
+    back = st.ex; go(next.ex);
+    const box = document.querySelector('.station'); box?.classList.add('arrive'); setTimeout(() => box?.classList.remove('arrive'), 600);
+    toast(`${name} done.`, { act: 'prev-ex', label: 'Go back', ms: 6000 });
+  }
 };
 actions['edit-set'] = el => { const i = +el.dataset.i; if (st.editing === i) { st.editing = null; aim(); } else { st.editing = i; Object.assign(st, { w: logged()[i].w, r: logged()[i].r }); } redrawSheet(); };
-actions['del-set'] = () => { const sets = logged().filter((_, i) => i !== st.editing); saveLift({ ...liftOn(st.date, st.ex), sets }); st.editing = null; aim(); redrawSheet(); };
+actions['del-set'] = () => { 
+  const was = liftOn(st.date, st.ex), sets = was.sets.filter((_, i) => i !== st.editing);
+  saveLift({ ...was, sets }); st.editing = null; aim(); redrawSheet();
+  offerUndo('Set deleted.', () => { saveLift(was); if (st) { st.editing = null; aim(); redrawSheet(); } });
+};
 actions['more-set'] = () => { st.more = true; redrawSheet(); };
 actions.finish = finish;
-actions['next-ex'] = el => { st = { ...st, ex: el.dataset.ex, editing: null, more: false }; aim(); redrawSheet(); };
+let back = null;
+const go = ex => { st = { ...st, ex, editing: null, more: false }; aim(); redrawSheet(); };
+actions['next-ex'] = el => go(el.dataset.ex);
+actions['prev-ex'] = () => { if (st && back) go(back); };
+export const stationOpenOn = ex => st?.ex === ex;

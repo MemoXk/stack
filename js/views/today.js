@@ -1,8 +1,9 @@
-import { html, icon, actions, changes, openSheet, closeSheet, sheetHead, toast } from '../ui.js';
+import { html, icon, actions, changes, openSheet, closeSheet, sheetHead, toast, offerUndo } from '../ui.js';
 import * as store from '../store.js';
-import { state, getPlan, dayFor, dayProgress, workoutMinutes, liftOn, lifts, checkins } from '../model.js';
+import { state, getPlan, dayFor, dayProgress, workoutMinutes, endedEarly, setEnded, liftOn, lifts, checkins } from '../model.js';
 import { today, addDays, DAYS } from '../dates.js';
 import { parseNum, num, setsText, lastSession } from '../calc.js';
+import { stopRest } from '../rest.js';
 import { openStation } from './station.js';
 import { weekHeader } from './header.js';
 
@@ -40,12 +41,14 @@ actions.energy = el => { const n = +el.dataset.n; saveCheckin({ energy: store.ge
 
 function workout(plan, day, date, future) {
   const { done, total } = dayProgress(date, day), log = lifts();
-  const next = day.items.find(i => (liftOn(date, i.ex)?.sets.length ?? 0) < i.sets);
+  const ended = endedEarly(date) && done < total, min = workoutMinutes(date, day), time = min ? ` in ${min} min` : '';
+  const next = !ended && day.items.find(i => (liftOn(date, i.ex)?.sets.length ?? 0) < i.sets);
   return html`<section class="work"><div class="work-head"><h2>${day.name}</h2>
       <button class="link" data-act="pick-day">Change</button>
-      <p>${done === 0 ? `${total} sets, ${day.items.length} exercises` : done < total ? `${done} of ${total} sets done` : `All ${total} sets done${workoutMinutes(date, day) ? ` in ${workoutMinutes(date, day)} min` : ''}`}</p></div>
+      <p>${ended ? `Ended early. ${done} of ${total} sets${time}` : done === 0 ? `${total} sets, ${day.items.length} exercises` : done < total ? `${done} of ${total} sets done` : `All ${total} sets done${time}`}</p></div>
     ${future ? html`<p class="hint">You can log this on ${DAYS[day.weekday]}. To do it sooner, open today and choose Change.</p>`
-      : next && html`<button class="go" data-act="station" data-ex="${next.ex}">${done ? 'Continue with' : 'Start with'} ${plan.exercises[next.ex].name}</button>`}
+      : next && html`<button class="go" data-act="station" data-ex="${next.ex}">${done ? 'Continue with' : 'Start with'} ${plan.exercises[next.ex].name}</button>${done > 0 && html`<button class="soft" data-act="end-workout">End workout</button>`}`}
+    ${ended && html`<button class="soft" data-act="resume-workout">Resume workout</button>`}
     <ol class="card">${day.items.map(i => {
       const sets = liftOn(date, i.ex)?.sets ?? [], prev = !sets.length && lastSession(log, i.ex, day.id, date);
       return html`<li><button class="row ${sets.length >= i.sets && 'done'}" data-act="station" data-ex="${i.ex}" ${future && html`disabled`}>
@@ -68,4 +71,10 @@ actions['pick-day'] = () => openSheet(() => html`${sheetHead('What are you train
   <div class="choices">${getPlan().days.map(d => html`<button data-act="set-day" data-id="${d.id}" aria-pressed="${String(dayFor(state.date)?.id === d.id)}"><b>${d.name}</b><span>Planned for ${DAYS[d.weekday]}</span></button>`)}
   <button data-act="set-day" data-id="rest" aria-pressed="${String(!dayFor(state.date))}"><b>Rest day</b><span>No lifting</span></button></div>`);
 actions['set-day'] = el => { store.put('day', state.date, { date: state.date, workout: el.dataset.id }); closeSheet(); };
+actions['end-workout'] = () => {
+  const date = state.date, day = dayFor(date), { done, total } = dayProgress(date, day), min = workoutMinutes(date, day);
+  stopRest(); setEnded(date, day, true);
+  offerUndo(`${day.name} ended. ${done} of ${total} sets${min ? ` in ${min} min` : ''}.`, () => setEnded(date, day, false));
+};
+actions['resume-workout'] = () => setEnded(state.date, dayFor(state.date), false);
 actions.station = el => openStation(el.dataset.ex);

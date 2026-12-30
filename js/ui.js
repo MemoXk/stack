@@ -36,15 +36,18 @@ dlg.addEventListener('click', e => { if (e.target === dlg) closeSheet(); });
 actions['sheet-close'] = closeSheet;
 
 let toastTimer;
-export function toast(text, { act, label, ms = 2600 } = {}) {
+export function toast(text, { act, label, ms = act ? 0 : 2600 } = {}) {
   document.getElementById('toast')?.remove();
   const el = document.createElement('div');
   el.id = 'toast'; el.setAttribute('role', 'status');
   el.innerHTML = html`<span>${text}</span>${act && html`<button data-act="${act}">${label}</button>`}`;
   (dlg.open ? dlg : document.body).append(el);
   clearTimeout(toastTimer);
-  if (!act) toastTimer = setTimeout(() => el.remove(), ms);
+  if (ms) toastTimer = setTimeout(() => el.remove(), ms);
 }
+let undo = null;
+export function offerUndo(text, fn) { undo = fn; toast(text, { act: 'undo', label: 'Undo', ms: 7000 }); }
+actions.undo = () => { const fn = undo; undo = null; document.getElementById('toast')?.remove(); fn?.(); };
 // Shows what to fix right under the field, and takes you there.
 export function fail(form, name, text) {
   clearFail(form);

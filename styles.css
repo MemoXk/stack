@@ -64,9 +64,9 @@ main { max-width: 640px; margin-inline: auto; padding: var(--spacing-300) var(--
 textarea { display: block; width: 100%; border: 1px solid var(--border-action-secondary); border-radius: var(--radius-8); padding: var(--spacing-100); background: var(--surface-primary-subtle); resize: none; field-sizing: content; }
 
 /* ---- today ---- */
-.checkin { display: grid; grid-template-columns: 1.4fr 1fr 1.25fr; gap: var(--spacing-100); }
-.checkin .box input { font: var(--title-2); } .checkin .note { grid-column: 1/-1; min-height: 48px; }
-.ebar { display: flex; gap: var(--spacing-25); height: 48px; }
+.checkin { display: grid; grid-template-columns: 1.4fr 1fr; gap: var(--spacing-100); }
+.checkin .box input { font: var(--title-2); } .checkin .note, .checkin .energy { grid-column: 1/-1; } .checkin .note { min-height: 48px; }
+.ebar { display: flex; gap: var(--spacing-50); height: 44px; }
 .ebar button { flex: 1; border-radius: var(--radius-4); background: var(--surface-secondary-subtle); } .ebar .on { background: var(--surface-inverted); }
 .work { display: grid; gap: var(--spacing-200); }
 .work-head { display: grid; grid-template-columns: 1fr auto; align-items: center; } .work-head h2 { font: var(--heading-4); } .work-head p { grid-column: 1/-1; color: var(--text-tertiary); }
@@ -152,6 +152,8 @@ details { font: var(--body-6); color: var(--text-tertiary); } summary { min-heig
 .block { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--spacing-200); }
 .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; padding: var(--spacing-50); border-radius: var(--radius-12); background: var(--surface-secondary); } .seg button { min-height: 44px; text-align: center; border-radius: var(--radius-8); font: var(--button-sm); color: var(--text-tertiary); } .seg [aria-pressed=true] { background: var(--surface-inverted); color: var(--text-inverted); }
 .chart { position: relative; touch-action: pan-y; } .chart svg { display: block; width: 100%; height: 100%; } .chart text { font: var(--caption-5); fill: var(--text-tertiary); } .chart .endlabel { font: var(--title-3); fill: var(--text-primary); }
+.goalline { stroke: var(--text-tertiary); stroke-width: 1.5; stroke-dasharray: 6 4; }
+.goal { display: flex; justify-content: space-between; align-items: center; gap: var(--spacing-200); color: var(--text-secondary); } .goal b { font: var(--body-1); color: var(--text-primary); } .goal span { color: var(--text-tertiary); }
 .grid { stroke: var(--border-primary); stroke-width: 1; } .line { fill: none; stroke: var(--border-action-primary); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; } .raw { fill: var(--border-action-secondary); } .end { fill: var(--border-action-primary); stroke: var(--surface-primary); stroke-width: 2; } .cross line { stroke: var(--border-action-secondary); } .cross circle { fill: var(--surface-inverted); stroke: var(--surface-primary); stroke-width: 2; }
 .tip { color-scheme: dark; position: absolute; top: -8px; transform: translateX(-50%); display: grid; padding: var(--spacing-50) var(--spacing-100); border-radius: var(--radius-8); background: var(--surface-secondary); color: var(--text-primary); font: var(--caption-5); white-space: nowrap; pointer-events: none; } .tip b { font: var(--body-4); } .tip span { color: var(--text-secondary); }
 .key { display: flex; align-items: center; gap: var(--spacing-75); font: var(--caption-2); color: var(--text-tertiary); } .key .dot { width: 6px; height: 6px; border-radius: var(--radius-full); background: var(--border-action-secondary); } .key .ln { width: 16px; height: 2px; background: var(--border-action-primary); margin-left: var(--spacing-100); }
@@ -165,11 +167,15 @@ details { font: var(--body-6); color: var(--text-tertiary); } summary { min-heig
 .filebtn { position: relative; cursor: pointer; } .filebtn input { position: absolute; inset: 0; opacity: 0; width: 100%; }
 #toast { color-scheme: dark; position: fixed; z-index: 9; left: 50%; bottom: calc(var(--safe-b) + var(--spacing-900)); transform: translateX(-50%); width: max-content; max-width: calc(100% - var(--spacing-400)); display: flex; gap: var(--spacing-200); align-items: center; padding: var(--spacing-100) var(--spacing-200); border-radius: var(--radius-8); background: var(--surface-secondary-subtle); border: 1px solid var(--border-action-secondary); color: var(--text-primary); font: var(--body-5); } #toast button { min-height: 44px; font: var(--button-sm); text-decoration: underline; text-underline-offset: 4px; }
 
+.check { display: flex; align-items: center; gap: var(--spacing-100); min-height: 44px; font: var(--body-2); } .check input { width: 24px; height: 24px; accent-color: var(--action-primary); }
+body:has(#restbar .rest:not([hidden])) > #toast { bottom: calc(var(--safe-b) + var(--spacing-900) + var(--spacing-800)); }
+.arrive .st-head h2, .arrive .st-body { animation: arrive var(--layout); } @keyframes arrive { from { transform: translateX(32px); opacity: 0; } }
+
 /* ---- loading ---- */
 .sk { border-radius: var(--radius-16); background: var(--surface-secondary); animation: wait 1.5s var(--ease) infinite alternate; } @keyframes wait { to { opacity: .5; } } .sk-week { height: 112px; border-radius: var(--radius-8); } .sk-card { height: 128px; } .sk-line { height: 48px; border-radius: var(--radius-8); } .sk-list { height: 420px; }
 
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 300ms; animation-timing-function: var(--ease); }
-@media (max-width: 345px) { .bigw input { font: var(--heading-2); } .bigw input.long { font: var(--heading-3); } .st-side { padding-left: var(--spacing-500); } .reps output { min-width: 40px; } .checkin { grid-template-columns: 1.3fr 1fr; } .energy { grid-column: 1/-1; } }
+@media (max-width: 345px) { .bigw input { font: var(--heading-2); } .bigw input.long { font: var(--heading-3); } .st-side { padding-left: var(--spacing-500); } .reps output { min-width: 40px; } }
 @media (max-height: 700px) { .st-log dl div:not(.now):nth-child(n+2) { display: none; } }
 @media (min-width: 700px) { .station { height: min(860px, 100dvh); margin: auto; border-radius: var(--radius-24); } .sheet:not(.station) { margin: auto; border-radius: var(--radius-24); } }
 @media (min-width: 1000px) {

@@ -1,18 +1,20 @@
-import { html, actions, changes, submits, openSheet, closeSheet, sheetHead, toast, fail, formData } from '../ui.js';
+import { html, actions, changes, submits, openSheet, closeSheet, sheetHead, offerUndo, fail, formData } from '../ui.js';
+import * as store from '../store.js';
 import { getPlan, editPlan } from '../model.js';
 import { DAYS } from '../dates.js';
 import { parseNum, num, planTotals, sumMacros, thousands } from '../calc.js';
 import { plainHeader } from './header.js';
 
 export function planView() {
-  const plan = getPlan(), t = planTotals(plan);
+  const plan = getPlan(), t = planTotals(plan), r = planTotals(plan, false);
+  const say = x => `${thousands(x.kcal)} kcal, ${num(x.p, 0)} g protein, ${num(x.c, 0)} g carbs, ${num(x.f, 0)} g fat`;
   return html`${plainHeader('Your plan', plan.name)}<main class="duo even"><div class="col">
     ${plan.days.map((d, di) => html`<section class="block"><div class="work-head"><h2>${d.name}</h2>
       <label class="daypick">${DAYS[d.weekday]}<select data-change="weekday" data-d="${di}" aria-label="Day for ${d.name}">${DAYS.map((n, i) => html`<option value="${i}" ${i === d.weekday && html`selected`}>${n}</option>`)}</select></label></div>
       <ol class="edit card">${d.items.map((i, n) => html`<li><button data-act="edit-ex" data-d="${di}" data-n="${n}"><b>${plan.exercises[i.ex].name}</b><small>${i.sets} × ${i.lo}–${i.hi} · RIR ${i.rir.join(', ')} · ${num(i.rest)} min</small></button></li>`)}</ol>
       <button class="soft" data-act="edit-ex" data-d="${di}" data-n="-1">Add exercise</button></section>`)}</div><div class="col">
-    <section class="block"><h2>Food</h2><p class="sub">Daily target: ${thousands(t.kcal)} kcal, ${num(t.p, 0)} g protein, ${num(t.c, 0)} g carbs, ${num(t.f, 0)} g fat. It is always the total of the meals below.</p>
-      ${plan.meals.map((m, mi) => html`<div class="mealedit"><button class="mh" data-act="edit-meal" data-m="${mi}"><h3>${m.name}</h3><small>${m.when} · ${thousands(sumMacros(m.items).kcal)} kcal</small></button>
+    <section class="block"><h2>Food</h2><p class="sub">${r.kcal === t.kcal ? `Daily target: ${say(t)}.` : `Training days: ${say(t)}. Rest days: ${say(r)}.`} It is always the total of the meals below.</p>
+      ${plan.meals.map((m, mi) => html`<div class="mealedit"><button class="mh" data-act="edit-meal" data-m="${mi}"><h3>${m.name}</h3><small>${m.training ? 'Training days only · ' : ''}${m.when} · ${thousands(sumMacros(m.items).kcal)} kcal</small></button>
         <ol class="edit card">${m.items.map((i, n) => html`<li><button data-act="edit-food" data-m="${mi}" data-n="${n}"><b>${i.name}</b><small>${num(i.amt)} ${i.unit} · ${thousands(i.kcal)} kcal · ${num(i.p)} P, ${num(i.c)} C, ${num(i.f)} F</small></button></li>`)}</ol>
         <button class="soft" data-act="edit-food" data-m="${mi}" data-n="-1">Add food</button></div>`)}
       <button class="soft" data-act="edit-meal" data-m="-1">Add meal</button></section></div></main>`;
@@ -74,13 +76,14 @@ submits.food = f => {
 actions['edit-meal'] = el => {
   const n = +el.dataset.m, plan = getPlan(), m = plan.meals[n] ?? { name: '', when: '', supps: [], note: '' };
   at = { list: p => p.meals, n };
-  openSheet(() => html`${sheetHead(n < 0 ? 'Add meal' : m.name)}<form data-submit="meal">${txt('name', 'Name', m.name, req)}${txt('when', 'When', m.when)}${txt('supps', 'Supplements with it, separated by commas', m.supps.join(', '))}
+  openSheet(() => html`${sheetHead(n < 0 ? 'Add meal' : m.name)}<form data-submit="meal">${txt('name', 'Name', m.name, req)}${txt('when', 'When, on training days', m.when)}${txt('whenRest', 'When, on rest days', m.whenRest ?? m.when)}
+    <label class="check"><input type="checkbox" name="training" ${m.training && html`checked`}><span>Only on training days</span></label>${txt('supps', 'Supplements with it, separated by commas', m.supps.join(', '))}
     <label class="field"><span>Note</span><textarea name="note" rows="4">${m.note}</textarea></label>${buttons(n, plan.meals.length, 'meal')}</form>`);
 };
 submits.meal = f => {
-  const v = formData(f), m = { name: v.name.trim(), when: v.when.trim(), note: v.note.trim(), supps: v.supps.split(/[,،]/).map(s => s.trim()).filter(Boolean) };
+  const v = formData(f), m = { name: v.name.trim(), when: v.when.trim(), whenRest: v.whenRest.trim(), training: !!v.training, note: v.note.trim(), supps: v.supps.split(/[,،]/).map(s => s.trim()).filter(Boolean) };
   if (!m.name) return fail(f, 'name', 'Give the meal a name.');
   editPlan(p => { if (at.n < 0) p.meals.push({ id: uid(), items: [], ...m }); else Object.assign(p.meals[at.n], m); }); closeSheet();
 };
 actions.move = el => { const to = at.n + +el.dataset.by; editPlan(p => { const l = at.list(p); l.splice(to, 0, ...l.splice(at.n, 1)); }); closeSheet(); };
-actions.remove = () => { editPlan(p => at.list(p).splice(at.n, 1)); closeSheet(); toast('Removed from the plan. What you logged is kept.'); };
+actions.remove = () => { const was = getPlan(); editPlan(p => at.list(p).splice(at.n, 1)); closeSheet(); offerUndo('Removed from the plan. What you logged is kept.', () => store.put('plan', 'main', was)); };

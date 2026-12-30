@@ -19,12 +19,15 @@ const niceStep = span => { const p = 10 ** Math.floor(Math.log10(span / 5)); ret
 export function mountCharts(root) {
   for (const el of root.querySelectorAll('[data-chart]')) draw(el, specs[el.dataset.chart]);
 }
-function draw(el, { points, line = points, unit = '', label }) {
+function draw(el, { points, line = points, unit = '', label, target }) {
   const W = el.clientWidth, H = el.clientHeight;
   if (!W || !points.length) return;
   const L = 38, R = 46, T = 12, B = 24;
   const ys = [...points, ...line].map(p => p.y);
   let lo = Math.min(...ys), hi = Math.max(...ys);
+  // A goal far away would flatten the line, so it only joins the chart when it is near.
+  const goal = target && target.y > lo - 5 && target.y < hi + 5 ? target : null;
+  if (goal) { lo = Math.min(lo, goal.y); hi = Math.max(hi, goal.y); }
   const pad = Math.max((hi - lo) * 0.12, 0.5); lo -= pad; hi += pad;
   const step = niceStep(hi - lo);
   const t0 = +parse(points[0].date), t1 = +parse(points.at(-1).date);
@@ -38,6 +41,7 @@ function draw(el, { points, line = points, unit = '', label }) {
     ${ticks.map(v => `<line class="grid" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/><text x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${v}</text>`).join('')}
     <text x="${t1 === t0 ? x(points[0].date) : L}" y="${H - 5}" text-anchor="${t1 === t0 ? 'middle' : 'start'}">${shortDate(points[0].date)}</text>
     ${t1 === t0 ? '' : `<text x="${W - R}" y="${H - 5}" text-anchor="end">${shortDate(points.at(-1).date)}</text>`}
+    ${goal ? `<line class="goalline" x1="${L}" x2="${W - R}" y1="${y(goal.y)}" y2="${y(goal.y)}"/><text class="goallabel" x="${L + 4}" y="${y(goal.y) - 6}">${goal.label}</text>` : ''}
     ${raws}<path class="line" d="${path}"/><circle class="end" cx="${x(end.date)}" cy="${y(end.y)}" r="5"/>
     <text class="endlabel" x="${x(end.date) + 10}" y="${y(end.y) + 5}">${end.y.toFixed(1)}</text>
     <g class="cross" visibility="hidden"><line y1="${T}" y2="${H - B}"/><circle r="5"/></g></svg><div class="tip" hidden></div>`;

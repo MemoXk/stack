@@ -1,30 +1,33 @@
-import { html, icon, actions, submits, openSheet, closeSheet, sheetHead, fail, formData } from '../ui.js';
-import { state, getPlan, foodOn, saveFood, foods } from '../model.js';
+import { html, icon, actions, submits, openSheet, closeSheet, sheetHead, fail, offerUndo, formData } from '../ui.js';
+import { state, getPlan, dayFor, foodOn, saveFood, foods } from '../model.js';
 import { today } from '../dates.js';
-import { eatenTotals, planTotals, sumMacros, scaleFood, parseNum, num, thousands } from '../calc.js';
+import { eatenTotals, planTotals, mealsFor, sumMacros, scaleFood, parseNum, num, thousands } from '../calc.js';
 import { weekHeader } from './header.js';
 
 export const MACROS = [['p', 'Protein'], ['c', 'Carbs'], ['f', 'Fat']];
 const line = m => `${num(m.p, 0)}\u00a0P, ${num(m.c, 0)}\u00a0C, ${num(m.f, 0)}\u00a0F`;
 
 export function foodView() {
-  const plan = getPlan(), rec = foodOn(state.date), target = planTotals(plan), ate = eatenTotals(rec);
+  const plan = getPlan(), rec = foodOn(state.date), training = !!dayFor(state.date, plan), meals = mealsFor(plan, training);
+  const target = planTotals(plan, training), ate = eatenTotals(rec), all = meals.every(m => m.items.every(i => rec.items[i.id]) && m.supps.every(s => rec.supps[s]));
   const left = target.kcal - ate.kcal, future = state.date > today();
-  const planned = new Set(plan.meals.flatMap(m => m.items.map(i => i.id)));
-  const loose = Object.values(rec.items).filter(i => !planned.has(i.id)); // eaten before the plan changed
+  const planned = new Set(meals.flatMap(m => m.items.map(i => i.id)));
+  const loose = Object.values(rec.items).filter(i => !planned.has(i.id)); // eaten, but not in this day's plan
   return html`${weekHeader('food')}<main class="duo">
-    <section class="fuel stay"><p class="left"><b>${thousands(Math.abs(left))}</b><span>kcal ${left < 0 ? 'over' : 'left'}<small>${thousands(ate.kcal)} of ${thousands(target.kcal)} eaten</small></span></p>
-      ${MACROS.map(([k, name]) => html`<div class="macro"><span>${name}</span><i><em style="width:${target[k] ? Math.min(100, (ate[k] / target[k]) * 100) : 0}%"></em></i><b>${num(ate[k], 0)}<small> / ${num(target[k], 0)} g</small></b></div>`)}</section>
-    <div class="meals">${plan.meals.map(m => meal(m, rec, future))}
+    <section class="fuel stay"><p class="left"><b>${thousands(Math.abs(left))}</b><span>kcal ${left < 0 ? 'over' : 'left'}<small>${thousands(ate.kcal)} of ${thousands(target.kcal)} eaten${!training && ', rest day'}</small></span></p>
+      ${MACROS.map(([k, name]) => html`<div class="macro"><span>${name}</span><i><em style="width:${target[k] ? Math.min(100, (ate[k] / target[k]) * 100) : 0}%"></em></i><b>${num(ate[k], 0)}<small> / ${num(target[k], 0)} g</small></b></div>`)}
+      ${!future && !all && html`<button class="ink" data-act="eat-day">${state.date === today() ? 'Ate everything today' : 'Ate everything'}</button>`}</section>
+    <div class="meals">${meals.map(m => meal(m, rec, future, training))}
     <section class="meal"><header><h2>Extra food</h2><button class="soft" data-act="add-extra" ${future && html`disabled`}>Add food</button></header>
       ${rec.extras.length || loose.length ? html`<ul class="card">${loose.map(i => html`<li class="eaten"><button class="eat" data-act="eat" data-id="${i.id}" aria-pressed="true"><span class="tick">${icon('check')}</span><span>${i.name}</span></button><span class="kc">${thousands(i.kcal)}</span></li>`)}
         ${rec.extras.map((x, i) => html`<li class="eaten"><span class="eat"><span class="tick">${icon('check')}</span><span>${x.name}<small>${line(x)}</small></span></span><span class="kc">${thousands(x.kcal)}</span><button class="round sm" data-act="del-extra" data-i="${i}" aria-label="Remove ${x.name}">${icon('close')}</button></li>`)}</ul>`
         : html`<p class="hint">Ate something that is not in your plan? Add it here so your totals stay right.</p>`}</section></div></main>`;
 }
 
-function meal(m, rec, future) {
+function meal(m, rec, future, training) {
+  const when = training ? m.when : m.whenRest ?? m.when;
   const all = m.items.every(i => rec.items[i.id]) && m.items.length > 0, total = sumMacros(m.items.map(i => rec.items[i.id] ?? i));
-  return html`<section class="meal"><header><div><h2>${m.name}</h2><p>${m.when} · ${thousands(total.kcal)}&nbsp;kcal · ${line(total)}</p></div>
+  return html`<section class="meal"><header><div><h2>${m.name}</h2><p>${when && `${when} · `}${thousands(total.kcal)}&nbsp;kcal · ${line(total)}</p></div>
       <button class="${all ? 'soft' : 'ink'}" data-act="eat-all" data-meal="${m.id}" ${future && html`disabled`}>${all ? 'Undo' : 'Ate it all'}</button></header>
     <ul class="card">${m.items.map(i => { const e = rec.items[i.id], s = e ?? i; return html`<li class="${e && 'eaten'}">
       <button class="eat" data-act="eat" data-id="${i.id}" aria-pressed="${String(!!e)}" ${future && html`disabled`}><span class="tick">${icon('check')}</span><span>${i.name}</span></button>
@@ -40,8 +43,13 @@ actions['eat-all'] = el => edit(r => {
   const items = getPlan().meals.find(m => m.id === el.dataset.meal).items, all = items.every(i => r.items[i.id]);
   for (const i of items) if (all) delete r.items[i.id]; else r.items[i.id] ??= i;
 });
+actions['eat-day'] = () => {
+  const was = structuredClone(foodOn(state.date)), meals = mealsFor(getPlan(), !!dayFor(state.date));
+  edit(r => { for (const m of meals) { for (const i of m.items) r.items[i.id] ??= i; for (const s of m.supps) r.supps[s] = true; } });
+  offerUndo('All meals and supplements ticked.', () => saveFood(was));
+};
 actions.supp = el => edit(r => { const s = el.dataset.s; if (r.supps[s]) delete r.supps[s]; else r.supps[s] = true; });
-actions['del-extra'] = el => edit(r => r.extras.splice(+el.dataset.i, 1));
+actions['del-extra'] = el => { const was = structuredClone(foodOn(state.date)), x = was.extras[+el.dataset.i]; edit(r => r.extras.splice(+el.dataset.i, 1)); offerUndo(`${x.name} removed.`, () => saveFood(was)); };
 
 actions.portion = el => {
   const i = find(el.dataset.id), now = foodOn(state.date).items[i.id] ?? i;

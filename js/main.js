@@ -2,7 +2,9 @@ import * as store from './store.js';
 import { state, hasPlan } from './model.js';
 import { actions, changes, submits, html, icon, toast, clearFail } from './ui.js';
 import { today } from './dates.js';
-import { restBlock, tick } from './rest.js';
+import { restBlock, tick, restInfo } from './rest.js';
+import { alerts, clearNotifications } from './alerts.js';
+import { openStation, stationOpenOn } from './views/station.js';
 import { mountCharts } from './charts.js';
 import { sync } from './sync-client.js';
 import { todayView } from './views/today.js';
@@ -63,6 +65,7 @@ const wake = () => {
   if (document.visibilityState !== 'visible') return;
   checkDay();
   sync.sync();
+  clearNotifications(); alerts.refresh();
   navigator.serviceWorker?.getRegistration().then(r => r?.update()).catch(() => {}); // look for a new version
 };
 document.addEventListener('visibilitychange', wake);
@@ -72,8 +75,18 @@ setInterval(wake, 5 * 60_000);
 let lastW = innerWidth;
 addEventListener('resize', () => { if (innerWidth !== lastW) { lastW = innerWidth; schedule(); } });
 
+// Tapping the alert opens the set it was about.
+function openNext() {
+  const info = restInfo(); if (!info || !hasPlan()) return;
+  if (stationOpenOn(info.ex)) return;
+  state.tab = 'today'; state.date = info.date; render(); openStation(info.ex);
+}
+navigator.serviceWorker?.addEventListener('message', e => { if (e.data === 'next') openNext(); });
+
 await store.open();
 render();
+if (location.search.includes('next')) { history.replaceState(null, '', './'); openNext(); }
+alerts.refresh();
 if (!store.durable) { warned = true; toast("This browser isn't saving. Turn off private browsing, or free up space."); }
 sync.sync();
 

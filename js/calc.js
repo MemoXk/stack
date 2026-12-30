@@ -1,4 +1,4 @@
-import { addDays, weekNo, monday, weekday, DAYS3 } from './dates.js';
+import { addDays, diffDays, weekNo, monday, weekday, DAYS3 } from './dates.js';
 
 // Accepts "42.5", "42,5" and Arabic digits, since phone keypads differ.
 export function parseNum(v) {
@@ -60,7 +60,9 @@ const ZERO = { kcal: 0, p: 0, c: 0, f: 0 };
 export const sumMacros = items => items.reduce((t, i) => ({
   kcal: t.kcal + i.kcal, p: t.p + i.p, c: t.c + i.c, f: t.f + i.f,
 }), ZERO);
-export const planTotals = plan => sumMacros(plan.meals.flatMap(m => m.items));
+// Meals marked `training` only count on the days you lift.
+export const mealsFor = (plan, training) => plan.meals.filter(m => training || !m.training);
+export const planTotals = (plan, training = true) => sumMacros(mealsFor(plan, training).flatMap(m => m.items));
 export const scaleFood = (item, amt) => {
   const k = item.amt ? amt / item.amt : 1;
   return { ...item, amt, kcal: round(item.kcal * k, 1), p: round(item.p * k, 1), c: round(item.c * k, 1), f: round(item.f * k, 1) };
@@ -75,11 +77,29 @@ export const avg7 = (points, date) => {
   return mean(points.filter(p => p.date >= from && p.date <= date).map(p => p.w));
 };
 
+// Kilos per week, from a straight line through the last 4 weeks. Needs two weeks of weighing to mean anything.
+export function weightPace(points, today) {
+  const p = points.filter(x => x.date > addDays(today, -28)).map(x => [diffDays(x.date, today), x.w]);
+  if (p.length < 8 || p.at(-1)[0] - p[0][0] < 13) return null;
+  const mx = mean(p.map(a => a[0])), my = mean(p.map(a => a[1]));
+  return (p.reduce((s, [x, y]) => s + (x - mx) * (y - my), 0) / p.reduce((s, [x]) => s + (x - mx) ** 2, 0)) * 7;
+}
+export function goalText({ goal, now, pace, date }) {
+  if (Math.abs(now - goal) < 0.2) return { text: `You are at your goal of ${num(goal, 1)} kg.` };
+  if (pace == null) return { text: 'Weigh in for two weeks to see your pace.' };
+  if (Math.abs(pace) < 0.05) return { text: 'Holding steady over the last 4 weeks.' };
+  const verb = pace < 0 ? 'Losing' : 'Gaining', speed = `${verb} ${num(Math.abs(pace), 1)} kg a week`;
+  if ((goal - now) * pace < 0) return { text: `${speed}, away from your goal.` };
+  const weeks = (goal - now) / pace, by = weeks <= 104 ? addDays(date, Math.round(weeks * 7)) : null;
+  return { text: `${speed}.`, by, fast: pace < 0 && -pace > now * 0.01 };
+}
+
 export function weekRows({ plan, start, today, checkins, lifts, foods }) {
   const rows = [];
   for (let m = monday(start); m <= today; m = addDays(m, 7)) {
     const end = addDays(m, 6), inWeek = d => d >= m && d <= end;
-    const ate = foods.filter(f => inWeek(f.date) && hasFood(f)).map(eatenTotals);
+    const ate = foods.filter(f => inWeek(f.date) && f.date < today && hasFood(f)) // today isn't finished yet
+      .map(eatenTotals);
     rows.push({
       week: weekNo(m, start), from: m,
       weight: mean(checkins.filter(c => inWeek(c.date) && c.weight).map(c => c.weight)),

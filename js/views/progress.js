@@ -1,7 +1,7 @@
-import { html, icon, actions, openSheet, sheetHead } from '../ui.js';
-import { getPlan, lifts, checkins, foods, programStart } from '../model.js';
+import { html, actions, submits, openSheet, closeSheet, sheetHead, fail, formData } from '../ui.js';
+import { getPlan, lifts, checkins, foods, programStart, goalWeight, saveSetting } from '../model.js';
 import { today, addDays, shortDate, weekNo } from '../dates.js';
-import { avg7, historyOf, bestSet, e1rm, setsText, num, round, thousands, weekRows, weekTag } from '../calc.js';
+import { avg7, historyOf, bestSet, e1rm, setsText, num, round, thousands, weekRows, weekTag, weightPace, goalText, parseNum } from '../calc.js';
 import { chart, sparkline, mountCharts, resetCharts } from '../charts.js';
 import { plainHeader } from './header.js';
 
@@ -20,13 +20,29 @@ function weight(now) {
   if (!all.length) return html`<section class="block"><h2>Body weight</h2><p class="hint">Add your weight on the Today screen. Your average starts with the first one.</p></section>`;
   const last = all.at(-1).date, avg = avg7(all, last), before = avg7(all, addDays(last, -7));
   const shown = range ? all.filter(p => p.date > addDays(now, -range)) : all, pts = shown.length ? shown : all.slice(-1);
+  const goal = goalWeight(), g = goal && goalText({ goal, now: avg, pace: weightPace(all, now), date: last });
   return html`<section class="block"><h2>Body weight</h2>
     <p class="hero"><b>${avg.toFixed(1)}</b><span>kg, average of 7 days<small>${before == null ? 'Weigh in for a week to see the change' : `${signed(avg - before)} kg against the week before`}</small></span></p>
     <div class="seg" role="group" aria-label="Time range">${RANGES.map(([n, t]) => html`<button data-act="range" data-n="${n}" aria-pressed="${String(n === range)}">${t}</button>`)}</div>
-    ${chart({ label: `Body weight, average of 7 days now ${num(avg, 1)} kg`, unit: 'kg', height: 210,
+    ${chart({ label: `Body weight, average of 7 days now ${num(avg, 1)} kg`, unit: 'kg', height: 210, target: goal && { y: goal, label: `Goal ${num(goal, 1)}` },
       points: pts.map(p => ({ date: p.date, y: p.w, tip: `${num(p.w)} kg`, sub: `average ${num(avg7(all, p.date), 1)}` })), line: pts.map(p => ({ date: p.date, y: avg7(all, p.date) })) })}
-    <p class="key"><i class="dot"></i>Each day <i class="ln"></i>Average of 7 days</p></section>`;
+    <p class="key"><i class="dot"></i>Each day <i class="ln"></i>Average of 7 days</p>
+    ${goal ? html`<div class="goal"><p><b>Goal ${num(goal, 1)} kg.</b> ${g.text}${g.by && ` You reach it around ${shortDate(g.by)}.`}${g.fast && html` <span>That is more than 1% a week. Going slower usually keeps more muscle.</span>`}</p><button class="link" data-act="goal">Change</button></div>`
+      : html`<button class="soft" data-act="goal">Set a goal weight</button>`}</section>`;
 }
+
+actions.goal = () => {
+  const goal = goalWeight();
+  openSheet(() => html`${sheetHead('Goal weight', 'Shown as a line on your chart, with your pace towards it.')}<form data-submit="goal">
+    <label class="field"><span>Goal</span><span class="box"><input name="goal" inputmode="decimal" autocomplete="off" value="${goal ?? ''}" required><em>kg</em></span></label><button class="go">Save goal</button>
+    ${goal && html`<button type="button" class="soft" data-act="no-goal">Remove goal</button>`}</form>`);
+};
+submits.goal = f => {
+  const v = parseNum(formData(f).goal);
+  if (v == null || v < 40 || v > 250) return fail(f, 'goal', 'Enter a weight in kg, like 64.');
+  saveSetting({ goal: round(v, 1) }); closeSheet();
+};
+actions['no-goal'] = () => { saveSetting({ goal: null }); closeSheet(); };
 
 const series = ex => historyOf(lifts(), ex).reverse().map(l => { const s = bestSet(l.sets); return { date: l.date, y: round(e1rm(s), 1), best: s, sets: l.sets }; });
 
@@ -52,5 +68,5 @@ function weeks(plan, now, start) {
   const rows = weekRows({ plan, start, today: now, checkins: checkins(), lifts: lifts(), foods: foods() });
   return html`<section class="block"><h2>Week by week</h2><div class="scroll card"><table><thead><tr><th>Week</th><th>Weight</th><th>Workouts</th><th>Calories</th><th>Protein</th></tr></thead><tbody>
     ${rows.map(r => html`<tr><th>${r.week}<small>${shortDate(r.from)}</small></th><td>${r.weight ? r.weight.toFixed(1) : '–'}</td><td>${r.workouts}/${r.planned}</td><td>${r.kcal ? thousands(r.kcal) : '–'}</td><td>${r.protein ? `${num(r.protein, 0)} g` : '–'}</td></tr>`)}</tbody></table></div>
-    <p class="sub">Weight, calories and protein are daily averages for the days you logged.</p></section>`;
+    <p class="sub">Weight, calories and protein are daily averages for the days you logged. Today’s food counts from tomorrow.</p></section>`;
 }

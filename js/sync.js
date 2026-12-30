@@ -28,8 +28,12 @@ export function createSync({ url, key, store, kv, fetch = globalThis.fetch.bind(
     throw res.status >= 400 && res.status < 500 && res.status !== 429 ? new AuthError(msg) : new Error(msg);
   }
 
+  // A renewal token works once, so everything that needs a fresh login shares one request.
+  let renewing = null;
+  const renew = () => (renewing ??= auth('refresh_token', { refresh_token: session.refresh }).then(saveSession).finally(() => { renewing = null; }));
+
   async function api(path, opts = {}, retried = false) {
-    if (session.exp - now() < 60_000) saveSession(await auth('refresh_token', { refresh_token: session.refresh }));
+    if (session.exp - now() < 60_000) await renew();
     const res = await fetch(`${base}/rest/v1/${path}`, {
       ...opts, headers: { apikey: key, Authorization: `Bearer ${session.access}`, 'Content-Type': 'application/json', ...opts.headers },
     });
@@ -95,6 +99,7 @@ export function createSync({ url, key, store, kv, fetch = globalThis.fetch.bind(
     get state() { return state; }, get error() { return error; }, get last() { return last; },
     get email() { return session?.email ?? ''; }, configured,
     subscribe: f => subs.add(f),
+    async token(lasting = 60_000) { if (!session) return null; if (session.exp - now() < lasting) await renew(); return session?.access ?? null; },
     sync,
     async signIn(email, password) {
       try { saveSession(await auth('password', { email, password })); }

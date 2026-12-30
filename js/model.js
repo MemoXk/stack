@@ -41,6 +41,10 @@ export function dayProgress(date, day = dayFor(date)) {
   const done = day.items.reduce((n, i) => n + Math.min(i.sets, liftOn(date, i.ex)?.sets.length ?? 0), 0);
   return { done, total };
 }
+export const endedEarly = date => !!store.get('day', date)?.ended;
+export const setEnded = (date, day, ended) => store.put('day', date, { date, workout: day.id, ...(ended && { ended: true }) });
+export const goalWeight = () => store.get('settings', 'main')?.goal ?? null;
+export const saveSetting = patch => store.put('settings', 'main', { ...store.get('settings', 'main'), ...patch });
 export const workoutMinutes = (date, day) => minutesBetween(day.items.flatMap(i => (liftOn(date, i.ex)?.sets ?? []).map(s => s.t)));
 export const foodOn = date => store.get('food', date) ?? { date, items: {}, extras: [], supps: {} };
 export const saveFood = f => store.put('food', f.date, f);

@@ -1,16 +1,37 @@
 import { html, icon, actions, changes, submits, toast, formData } from '../ui.js';
 import * as store from '../store.js';
-import { programStart } from '../model.js';
+import { programStart, saveSetting } from '../model.js';
 import { today, monday } from '../dates.js';
 import { plainHeader } from './header.js';
 import { sync } from '../sync-client.js';
+import { alerts } from '../alerts.js';
 
 export function settingsView() {
-  return html`${plainHeader('Settings', 'Sync, weeks and backup')}<main class="duo even"><div class="col">${syncBlock()}
+  return html`${plainHeader('Settings', 'Sync, weeks and backup')}<main class="duo even"><div class="col">${syncBlock()}${alertBlock()}
     <section class="block"><h2>Week 1</h2><label class="field"><span>Starts the week of</span><span class="box"><input type="date" data-change="start" value="${programStart()}" max="${today()}"></span></label></section></div><div class="col">
     <section class="block"><h2>Backup</h2><p class="sub">A copy of everything in one file. Restoring adds to what is here and keeps the newest version of each entry.</p>
       <div class="pair"><button class="soft" data-act="export">Save a backup</button><label class="soft filebtn">Restore a backup<input type="file" accept="application/json,.json" data-change="import"></label></div></section></div></main>`;
 }
+
+function alertBlock() {
+  const s = alerts.state;
+  return html`<section class="block"><h2>Rest alerts</h2><p class="sub">${{
+    on: 'On. When your rest is over and the phone is locked, it shows your next set with weight, reps and last time.',
+    off: 'Get told when your rest is over, even with the phone locked. The alert shows your next set with weight, reps and last time.',
+    blocked: 'Notifications are blocked for Stack. Allow them in your phone settings, then come back here.',
+    unsupported: 'Add Stack to your home screen and open it from there to turn this on.',
+    'signed-out': 'Sign in first. The alert is sent from your own database.',
+  }[s]}</p>${s === 'on' ? html`<div class="pair"><button class="soft" data-act="alerts-test">Send a test</button><button class="soft" data-act="alerts-off">Turn off</button></div>`
+    : s === 'off' && html`<button class="go" data-act="alerts-on">Turn on rest alerts</button>`}</section>`;
+}
+const attempt = async (el, render, fn) => {
+  el.disabled = true;
+  try { await fn(); } catch (e) { toast(navigator.onLine ? `That didn't work: ${e.message}` : 'No connection. Try again in a moment.', { ms: 5000 }); }
+  render();
+};
+actions['alerts-on'] = (el, render) => attempt(el, render, async () => { if (await alerts.turnOn()) { await alerts.test(); toast('Rest alerts are on. A test is on its way.', { ms: 5000 }); } });
+actions['alerts-off'] = (el, render) => attempt(el, render, () => alerts.turnOff());
+actions['alerts-test'] = (el, render) => attempt(el, render, async () => { await alerts.test(); toast('Test sent. Lock your phone to see it there.', { ms: 5000 }); });
 
 // What you see before signing in, or in an account that has no plan yet.
 export function welcomeView() {
@@ -36,7 +57,7 @@ submits.signin = async f => { const d = formData(f); document.activeElement?.blu
 actions['sync-now'] = () => sync.sync();
 actions['sign-out'] = () => sync.signOut();
 
-changes.start = el => el.value && store.put('settings', 'main', { ...store.get('settings', 'main'), start: monday(el.value) });
+changes.start = el => el.value && saveSetting({ start: monday(el.value) });
 
 actions.export = () => {
   const url = URL.createObjectURL(new Blob([JSON.stringify({ app: 'gym', version: 1, records: store.exportAll() })], { type: 'application/json' }));
