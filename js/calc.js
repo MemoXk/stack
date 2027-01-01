@@ -20,6 +20,24 @@ export function minutesBetween(times) {
   return t.length > 1 && m >= 1 && m <= 240 ? m : null;
 }
 
+// Neighbours with the same `ss` mark are one superset.
+export const groupsOf = items => items.reduce((all, i) => {
+  if (i.ss && all.at(-1)?.[0].ss === i.ss) all.at(-1).push(i); else all.push([i]);
+  return all;
+}, []);
+// What to do next. Inside a superset the exercise with the fewest sets goes first, so the two take turns.
+// done: exercise -> sets logged. from: where you are now.
+export function upNext(items, done, from) {
+  const all = groupsOf(items), at = Math.max(0, all.findIndex(g => g.some(i => i.ex === from)));
+  for (const g of [...all.slice(at), ...all.slice(0, at)]) {
+    const open = g.filter(i => done(i.ex) < i.sets).sort((a, b) => done(a.ex) - done(b.ex));
+    if (open.length) return open[0];
+  }
+  return null;
+}
+// Days that are over keep the workouts they had then.
+export const daysOn = (plan, date) => (plan.past ?? []).find(v => date < v.until)?.days ?? plan.days;
+
 export const setsText = sets => sets.map(s => `${num(s.w)}×${s.r}`).join(', ');
 
 // Epley estimate. One number that moves when either weight or reps go up.

@@ -2,7 +2,7 @@
 import { html, icon, actions, openSheet, redrawSheet, closeSheet, toast, offerUndo } from '../ui.js';
 import { state, getPlan, dayFor, dayProgress, workoutMinutes, endedEarly, setEnded, liftOn, saveLift, lifts, programStart } from '../model.js';
 import { today, addDays } from '../dates.js';
-import { parseNum, num, round, prefill, lastSession, historyOf, readyToGoUp, setsText, weekTag } from '../calc.js';
+import { parseNum, num, round, prefill, lastSession, historyOf, readyToGoUp, setsText, weekTag, groupsOf, upNext } from '../calc.js';
 import { startRest, stopRest, restBlock, tick, keepAwake } from '../rest.js';
 
 const ROW = 40;
@@ -11,10 +11,9 @@ let st = null, watcher = null;
 const item = () => st.day.items.find(i => i.ex === st.ex);
 const info = () => getPlan().exercises[st.ex];
 const logged = () => liftOn(st.date, st.ex)?.sets ?? [];
-const nextItem = () => {
-  const items = st.day.items, at = items.findIndex(i => i.ex === st.ex);
-  return [...items.slice(at + 1), ...items.slice(0, at)].find(i => (liftOn(st.date, i.ex)?.sets.length ?? 0) < i.sets);
-};
+const done = ex => liftOn(st.date, ex)?.sets.length ?? 0;
+const nextItem = () => upNext(st.day.items, done, st.ex);
+const group = (ex = st.ex) => groupsOf(st.day.items).find(g => g.some(i => i.ex === ex));
 
 // Training now, not filling in an older day. A session that runs past midnight still counts.
 const live = () => st.date === today() || (new Date().getHours() < 4 && st.date === addDays(today(), -1));
@@ -22,11 +21,16 @@ const live = () => st.date === today() || (new Date().getHours() < 4 && st.date 
 // What the alert says about the coming set.
 function brief(it) {
   const sets = liftOn(st.date, it.ex)?.sets ?? [], n = sets.length, prev = lastSession(lifts(), it.ex, st.day.id, st.date);
-  const go = prefill(prev, sets, it), name = getPlan().exercises[it.ex].name, rir = it.rir[n] ?? it.rir.at(-1);
+  const nameOf = i => getPlan().exercises[i.ex].name, name = nameOf(it), rir = it.rir[n] ?? it.rir.at(-1);
+  const load = i => {
+    const own = liftOn(st.date, i.ex)?.sets ?? [], last = lastSession(lifts(), i.ex, st.day.id, st.date), go = prefill(last, own, i);
+    return last || own.length ? `${num(go.w)} kg × ${go.r}` : `${i.lo} to ${i.hi} reps`;
+  };
+  const g = group(it.ex), mate = g.slice(g.indexOf(it) + 1).find(i => done(i.ex) === n && n < i.sets); // the other half of this round
   return {
     ex: it.ex, date: st.date,
     title: n ? `${name}, set ${n + 1} of ${it.sets}` : `Next: ${name}`,
-    body: `${prev || n ? `${num(go.w)} kg × ${go.r}` : `${it.lo} to ${it.hi} reps`}, RIR ${rir}${n ? '' : `, set 1 of ${it.sets}`}.${prev ? ` Last time ${setsText(prev.sets)}` : ' First time.'}`,
+    body: `${load(it)}, RIR ${rir}${n ? '' : `, set 1 of ${it.sets}`}.${mate ? ` Then straight to ${nameOf(mate)}, ${load(mate)}.` : prev ? ` Last time ${setsText(prev.sets)}` : ' First time.'}`,
   };
 }
 
@@ -61,9 +65,11 @@ function view() {
   const prev = lastSession(lifts(), st.ex, st.day.id, st.date), same = prev?.day === st.day.id ? prev : null;
   const up = !sets.length && readyToGoUp(same, it, info().step || 2.5);
   const past = historyOf(lifts(), st.ex, st.date).slice(0, 3), start = programStart(), next = nextItem();
+  const g = group(), both = g.length > 1;
   const at = st.day.items.indexOf(it) + 1, rir = it.rir[n] ?? it.rir.at(-1);
   return html`<header class="st-head"><div class="st-nav"><button data-act="sheet-close">${icon('left')}${st.day.name}</button><span>${at} of ${st.day.items.length}</span></div>
-      <h2>${info().name}</h2><p>${it.sets} sets of ${it.lo}–${it.hi}, rest ${num(it.rest)} min</p>${restBlock()}</header>
+      <h2>${info().name}</h2><p>${both ? `${it.sets} × ${it.lo}–${it.hi}. Do ${g.length === 2 ? 'both' : 'all'}, then rest ${num(g.at(-1).rest)} min` : `${it.sets} ${it.sets === 1 ? 'set' : 'sets'} of ${it.lo}–${it.hi}, rest ${num(it.rest)} min`}</p>
+      ${both && html`<div class="pairs" role="group" aria-label="Superset">${g.map(i => html`<button data-act="next-ex" data-ex="${i.ex}" aria-pressed="${String(i === it)}"><b>${getPlan().exercises[i.ex].name}</b><small>${done(i.ex)} of ${i.sets}</small></button>`)}</div>`}${restBlock()}</header>
     <div class="st-body">
       <div class="stack" aria-hidden="true"><div class="rods"><i></i><i></i></div><div class="stack-scroll">${grid().map(w => html`<div class="plate" data-w="${w}"><span>${num(w)}</span></div>`)}</div><div class="pin"></div></div>
       <div class="st-side">
@@ -137,27 +143,32 @@ actions['log-set'] = () => {
   saveLift({ date: st.date, day: st.day.id, ex: st.ex, name, sets });
   if (endedEarly(st.date)) setEnded(st.date, st.day, false);
   st.editing = null; st.more = false;
+  const next = nextItem();
   if (!fixing) {
-    const next = sets.length < it.sets ? it : nextItem();
-    if (next && live()) startRest(it.rest, next === it ? `then set ${sets.length + 1}` : `then ${getPlan().exercises[next.ex].name}`, brief(next));
-    if (!next && live()) stopRest();
+    // Halfway through a superset round there is no rest, the other exercise comes straight away.
+    const straight = next && next !== it && group().includes(next) && done(next.ex) < sets.length;
+    if (live()) {
+      if (next && !straight) startRest(it.rest, next === it ? `then set ${sets.length + 1}` : `then ${getPlan().exercises[next.ex].name}`, brief(next));
+      else stopRest();
+    }
     navigator.vibrate?.(15);
   }
   if (sets.length < it.sets) aim();
   redrawSheet();
   if (!fixing) document.querySelector('.stack')?.classList.add('lift');
   // The last planned set ends the workout by itself. No delay, so a locked phone can't leave it half finished.
-  if (!fixing && sets.length === it.sets) {
-    const next = nextItem();
+  if (!fixing && sets.length <= it.sets) {
     if (!next) return finish();
+    if (next === it) return;
     // On to the next exercise by itself, with a way back to fix a set or add one.
+    const g = group();
     back = st.ex; go(next.ex);
     const box = document.querySelector('.station'); box?.classList.add('arrive'); setTimeout(() => box?.classList.remove('arrive'), 600);
-    toast(`${name} done.`, { act: 'prev-ex', label: 'Go back', ms: 6000 });
+    if (!g.includes(next)) toast(g.length > 1 ? 'Superset done.' : `${name} done.`, { act: 'prev-ex', label: 'Go back', ms: 6000 });
   }
 };
 actions['edit-set'] = el => { const i = +el.dataset.i; if (st.editing === i) { st.editing = null; aim(); } else { st.editing = i; Object.assign(st, { w: logged()[i].w, r: logged()[i].r }); } redrawSheet(); };
-actions['del-set'] = () => { 
+actions['del-set'] = () => {
   const was = liftOn(st.date, st.ex), sets = was.sets.filter((_, i) => i !== st.editing);
   saveLift({ ...was, sets }); st.editing = null; aim(); redrawSheet();
   offerUndo('Set deleted.', () => { saveLift(was); if (st) { st.editing = null; aim(); redrawSheet(); } });

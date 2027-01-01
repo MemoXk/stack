@@ -2,13 +2,19 @@
 import * as store from './store.js';
 import { EMPTY_PLAN } from './plan-data.js';
 import { today, monday, weekday } from './dates.js';
-import { minutesBetween } from './calc.js';
+import { minutesBetween, daysOn } from './calc.js';
 
 export const state = { tab: 'today', date: today() };
 
 export const getPlan = () => store.get('plan', 'main') ?? EMPTY_PLAN;
 export const hasPlan = () => { const p = getPlan(); return p.days.length > 0 || p.meals.length > 0; };
-export function editPlan(fn) { const p = structuredClone(getPlan()); fn(p); return store.put('plan', 'main', p); }
+export function editPlan(fn) {
+  const was = getPlan(), p = structuredClone(was), now = today();
+  fn(p);
+  const changed = JSON.stringify(p.days) !== JSON.stringify(was.days), kept = p.past ?? [];
+  if (changed && was.days.length && !kept.some(v => v.until >= now)) p.past = [...kept, { until: now, days: was.days }];
+  return store.put('plan', 'main', p);
+}
 
 export const lifts = () => store.all('lift');
 export const checkins = () => store.all('checkin').sort((a, b) => (a.date < b.date ? -1 : 1));
@@ -29,11 +35,11 @@ export const saveLift = l => (l.sets.length ? store.put('lift', `${l.date}|${l.e
 export function dayFor(date, plan = getPlan()) {
   const pick = store.get('day', date)?.workout;
   if (pick === 'rest') return null;
-  const byId = id => plan.days.find(d => d.id === id);
+  const days = daysOn(plan, date), byId = id => days.find(d => d.id === id);
   if (pick && byId(pick)) return byId(pick);
   const logged = lifts().find(l => l.date === date);
   if (logged && byId(logged.day)) return byId(logged.day);
-  return plan.days.find(d => d.weekday === weekday(date)) ?? null;
+  return days.find(d => d.weekday === weekday(date)) ?? null;
 }
 export function dayProgress(date, day = dayFor(date)) {
   if (!day) return { done: 0, total: 0 };

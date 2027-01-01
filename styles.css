@@ -171,6 +171,10 @@ details { font: var(--body-6); color: var(--text-tertiary); } summary { min-heig
 body:has(#restbar .rest:not([hidden])) > #toast { bottom: calc(var(--safe-b) + var(--spacing-900) + var(--spacing-800)); }
 .arrive .st-head h2, .arrive .st-body { animation: arrive var(--layout); } @keyframes arrive { from { transform: translateX(32px); opacity: 0; } }
 
+.card li.ss::before { display: none; } .sshead { font: var(--caption-4); color: var(--text-tertiary); padding-top: var(--spacing-100); margin-bottom: calc(var(--spacing-50) * -1); }
+.pairs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--spacing-75); margin-top: var(--spacing-100); } .pairs button { min-height: 48px; padding: var(--spacing-50) var(--spacing-100); border-radius: var(--radius-8); display: grid; align-content: center; background: var(--surface-secondary); color: var(--text-secondary); } .pairs b { font: var(--button-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .pairs small { font: var(--caption-5); color: var(--text-secondary); }
+.pairs [aria-pressed=true] { background: var(--surface-inverted); color: var(--text-inverted); } .pairs [aria-pressed=true] small { color: var(--text-inverted); }
+
 /* ---- loading ---- */
 .sk { border-radius: var(--radius-16); background: var(--surface-secondary); animation: wait 1.5s var(--ease) infinite alternate; } @keyframes wait { to { opacity: .5; } } .sk-week { height: 112px; border-radius: var(--radius-8); } .sk-card { height: 128px; } .sk-line { height: 48px; border-radius: var(--radius-8); } .sk-list { height: 420px; }
 

@@ -2,7 +2,7 @@ import { html, actions, changes, submits, openSheet, closeSheet, sheetHead, offe
 import * as store from '../store.js';
 import { getPlan, editPlan } from '../model.js';
 import { DAYS } from '../dates.js';
-import { parseNum, num, planTotals, sumMacros, thousands } from '../calc.js';
+import { parseNum, num, groupsOf, planTotals, sumMacros, thousands } from '../calc.js';
 import { plainHeader } from './header.js';
 
 export function planView() {
@@ -11,7 +11,7 @@ export function planView() {
   return html`${plainHeader('Your plan', plan.name)}<main class="duo even"><div class="col">
     ${plan.days.map((d, di) => html`<section class="block"><div class="work-head"><h2>${d.name}</h2>
       <label class="daypick">${DAYS[d.weekday]}<select data-change="weekday" data-d="${di}" aria-label="Day for ${d.name}">${DAYS.map((n, i) => html`<option value="${i}" ${i === d.weekday && html`selected`}>${n}</option>`)}</select></label></div>
-      <ol class="edit card">${d.items.map((i, n) => html`<li><button data-act="edit-ex" data-d="${di}" data-n="${n}"><b>${plan.exercises[i.ex].name}</b><small>${i.sets} × ${i.lo}–${i.hi} · RIR ${i.rir.join(', ')} · ${num(i.rest)} min</small></button></li>`)}</ol>
+      <ol class="edit card">${groupsOf(d.items).flatMap(g => g.map((i, k) => html`<li class="${k > 0 && 'ss'}">${g.length > 1 && k === 0 && html`<p class="sshead">Superset</p>`}<button data-act="edit-ex" data-d="${di}" data-n="${d.items.indexOf(i)}"><b>${plan.exercises[i.ex].name}</b><small>${i.sets} × ${i.lo}–${i.hi} · RIR ${i.rir.join(', ')} · ${num(i.rest)} min</small></button></li>`))}</ol>
       <button class="soft" data-act="edit-ex" data-d="${di}" data-n="-1">Add exercise</button></section>`)}</div><div class="col">
     <section class="block"><h2>Food</h2><p class="sub">${r.kcal === t.kcal ? `Daily target: ${say(t)}.` : `Training days: ${say(t)}. Rest days: ${say(r)}.`} It is always the total of the meals below.</p>
       ${plan.meals.map((m, mi) => html`<div class="mealedit"><button class="mh" data-act="edit-meal" data-m="${mi}"><h3>${m.name}</h3><small>${m.training ? 'Training days only · ' : ''}${m.when} · ${thousands(sumMacros(m.items).kcal)} kcal</small></button>
@@ -32,10 +32,12 @@ actions['edit-ex'] = el => {
   const plan = getPlan(), d = +el.dataset.d, n = +el.dataset.n, day = plan.days[d];
   at = { list: p => p.days[d].items, n };
   const i = day.items[n] ?? { sets: 2, lo: 8, hi: 12, rir: [1, 0], rest: 2.5 }, e = plan.exercises[i.ex] ?? { name: '', step: 2.5 };
+  const above = day.items[(n < 0 ? day.items.length : n) - 1];
   openSheet(() => html`${sheetHead(n < 0 ? 'Add exercise' : e.name, day.name)}<form data-submit="ex" data-d="${d}">
     ${txt('name', 'Name', e.name, html`required maxlength="60" list="exs"`)}<datalist id="exs">${Object.values(plan.exercises).map(x => html`<option value="${x.name}">`)}</datalist>
     <div class="grid3">${txt('sets', 'Sets', i.sets, dec)}${txt('lo', 'Reps from', i.lo, dec)}${txt('hi', 'Reps to', i.hi, dec)}</div>
-    <div class="grid3">${txt('rir', 'RIR per set', i.rir.join(', '), req)}${txt('rest', 'Rest (min)', num(i.rest), dec)}${txt('step', 'Plate step (kg)', num(e.step), dec)}</div>${buttons(n, day.items.length, 'exercise')}</form>`);
+    <div class="grid3">${txt('rir', 'RIR per set', i.rir.join(', '), req)}${txt('rest', 'Rest (min)', num(i.rest), dec)}${txt('step', 'Plate step (kg)', num(e.step), dec)}</div>
+    ${above && html`<label class="check"><input type="checkbox" name="ss" ${i.ss && i.ss === above.ss && html`checked`}><span>Superset with ${plan.exercises[above.ex].name}</span></label>`}${buttons(n, day.items.length, 'exercise')}</form>`);
 };
 submits.ex = f => {
   const v = formData(f), [sets, lo, hi, rest, step] = ['sets', 'lo', 'hi', 'rest', 'step'].map(k => parseNum(v[k]));
@@ -54,7 +56,10 @@ submits.ex = f => {
   editPlan(p => {
     p.exercises[ex] = { ...p.exercises[ex], name, step };
     const item = { ex, sets, lo, hi, rir: Array.from({ length: sets }, (_, k) => rir[k] ?? rir.at(-1)), rest };
-    if (at.n < 0) p.days[d].items.push(item); else p.days[d].items[at.n] = item;
+    const list = p.days[d].items, n = at.n < 0 ? list.length : at.n, was = list[n]?.ss, above = list[n - 1];
+    if (v.ss && above) item.ss = above.ss ??= uid();
+    else if (was && above?.ss !== was) item.ss = was; // first of its own superset, leave that alone
+    list[n] = item;
   }); closeSheet();
 };
 
