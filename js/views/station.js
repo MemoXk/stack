@@ -30,7 +30,7 @@ function brief(it) {
   return {
     ex: it.ex, date: st.date,
     title: n ? `${name}, set ${n + 1} of ${it.sets}` : `Next: ${name}`,
-    body: `${load(it)}, RIR ${rir}${n ? '' : `, set 1 of ${it.sets}`}.${mate ? ` Then straight to ${nameOf(mate)}, ${load(mate)}.` : prev ? ` Last time ${setsText(prev.sets)}` : ' First time.'}`,
+    body: `${load(it)}, RIR ${rir}${n ? '' : `, set 1 of ${it.sets}`}.${mate ? ` Then straight to ${nameOf(mate)}, ${load(mate)}.` : prev ? ` Last time ${setsText(prev.sets)}` : ` First time in ${st.day.name}.`}`,
   };
 }
 
@@ -62,9 +62,9 @@ const grid = () => {
 
 function view() {
   const it = item(), sets = logged(), n = st.editing ?? sets.length, complete = sets.length >= it.sets && st.editing == null && !st.more;
-  const prev = lastSession(lifts(), st.ex, st.day.id, st.date), same = prev?.day === st.day.id ? prev : null;
-  const up = !sets.length && readyToGoUp(same, it, info().step || 2.5);
-  const past = historyOf(lifts(), st.ex, st.date).slice(0, 3), start = programStart(), next = nextItem();
+  const prev = lastSession(lifts(), st.ex, st.day.id, st.date);
+  const up = !sets.length && readyToGoUp(prev, it, info().step || 2.5);
+  const past = historyOf(lifts(), st.ex, st.day.id, st.date).slice(0, 3), start = programStart(), next = nextItem();
   const g = group(), both = g.length > 1;
   const at = st.day.items.indexOf(it) + 1, rir = it.rir[n] ?? it.rir.at(-1);
   return html`<header class="st-head"><div class="st-nav"><button data-act="sheet-close">${icon('left')}${st.day.name}</button><span>${at} of ${st.day.items.length}</span></div>

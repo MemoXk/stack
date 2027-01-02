@@ -1,6 +1,6 @@
 import { html, actions, submits, openSheet, closeSheet, sheetHead, fail, formData } from '../ui.js';
 import { getPlan, lifts, checkins, foods, programStart, goalWeight, saveSetting } from '../model.js';
-import { today, addDays, shortDate, weekNo } from '../dates.js';
+import { today, addDays, shortDate, weekNo, DAYS } from '../dates.js';
 import { avg7, historyOf, bestSet, e1rm, setsText, num, round, thousands, weekRows, weekTag, weightPace, goalText, parseNum } from '../calc.js';
 import { chart, sparkline, mountCharts, resetCharts } from '../charts.js';
 import { plainHeader } from './header.js';
@@ -44,22 +44,28 @@ submits.goal = f => {
 };
 actions['no-goal'] = () => { saveSetting({ goal: null }); closeSheet(); };
 
-const series = ex => historyOf(lifts(), ex).reverse().map(l => { const s = bestSet(l.sets); return { date: l.date, y: round(e1rm(s), 1), best: s, sets: l.sets }; });
+const series = (ex, day) => historyOf(lifts(), ex, day).reverse().map(l => { const s = bestSet(l.sets); return { date: l.date, y: round(e1rm(s), 1), best: s, sets: l.sets }; });
+const change = (from, to) => (from ? ((to - from) / from) * 100 : 0);
+const nameOf = id => getPlan().exercises[id]?.name ?? lifts().find(l => l.ex === id).name;
 
+// One list per workout, each exercise against the last time in that same workout.
 function strength(plan) {
-  const ids = [...new Set(plan.days.flatMap(d => d.items.map(i => i.ex)))];
-  const old = [...new Set(lifts().map(l => l.ex))].filter(id => !ids.includes(id));
-  const rows = [...ids, ...old].map(id => ({ id, name: plan.exercises[id]?.name ?? lifts().find(l => l.ex === id).name, s: series(id) })).filter(r => r.s.length);
-  return html`<section class="block"><h2>Strength</h2>${!rows.length ? html`<p class="hint">Log your first workout and every exercise gets its own line here.</p>`
-    : html`<p class="sub">Change in estimated one rep max since your first session.</p><ul class="lifts card">${rows.map(r => {
-      const d = r.s[0].y ? ((r.s.at(-1).y - r.s[0].y) / r.s[0].y) * 100 : 0;
-      return html`<li><button data-act="lift" data-ex="${r.id}"><span><b>${r.name}</b><small>${setsText(r.s.at(-1).sets)}</small></span>${sparkline(r.s.map(p => p.y))}<em>${r.s.length > 1 ? `${signed(d, 0)}%` : 'New'}</em></button></li>`; })}</ul>`}</section>`;
+  const log = lifts(), groups = plan.days.map(d => {
+    const now = d.items.map(i => i.ex), gone = [...new Set(log.filter(l => l.day === d.id).map(l => l.ex))].filter(id => !now.includes(id));
+    return { d, rows: [...now, ...gone].map(id => ({ id, gone: gone.includes(id), s: series(id, d.id) })).filter(r => r.s.length) };
+  }).filter(g => g.rows.length);
+  return html`<section class="block"><h2>Strength</h2>${!groups.length ? html`<p class="hint">Log your first workout and every exercise gets its own line here.</p>`
+    : html`<p class="sub">Each workout is compared only with the same workout before it. The percentage is the change in estimated one rep max.</p>
+    ${groups.map(({ d, rows }) => html`<h3>${d.name}, ${DAYS[d.weekday]}</h3><ul class="lifts card">${rows.map(({ id, gone, s }) => {
+      const last = s.at(-1), before = s.at(-2);
+      return html`<li><button data-act="lift" data-ex="${id}" data-day="${d.id}"><span><b>${nameOf(id)}</b><small>${setsText(last.sets)}</small>${before && html`<small class="before">before ${setsText(before.sets)}</small>`}${gone && html`<small class="before">not in this workout now</small>`}</span>
+        ${sparkline(s.map(p => p.y))}<em>${before ? `${signed(change(before.y, last.y), 0)}%` : 'First'}</em></button></li>`; })}</ul>`)}`}</section>`;
 }
 
 actions.lift = el => {
-  const id = el.dataset.ex, s = series(id), start = programStart(), name = getPlan().exercises[id]?.name ?? lifts().find(l => l.ex === id).name;
-  openSheet(() => html`${sheetHead(name, `Best set: ${num(s.at(-1).best.w)} kg × ${s.at(-1).best.r}. Estimated one rep max: ${num(s.at(-1).y, 1)} kg.`)}
-    ${chart({ label: `${name}, estimated one rep max`, unit: 'kg', height: 200, points: s.map(p => ({ date: p.date, y: p.y, tip: `${num(p.y, 1)} kg`, sub: `best ${num(p.best.w)}×${p.best.r}` })) })}
+  const { ex, day } = el.dataset, s = series(ex, day), start = programStart(), d = getPlan().days.find(x => x.id === day), last = s.at(-1);
+  openSheet(() => html`${sheetHead(nameOf(ex), `${d.name} only. Best set last time: ${num(last.best.w)} kg × ${last.best.r}. Estimated one rep max: ${num(last.y, 1)} kg${s.length > 1 ? `, ${signed(change(s[0].y, last.y), 0)}% since your first` : ''}.`)}
+    ${chart({ label: `${nameOf(ex)} in ${d.name}, estimated one rep max`, unit: 'kg', height: 200, points: s.map(p => ({ date: p.date, y: p.y, tip: `${num(p.y, 1)} kg`, sub: `best ${num(p.best.w)}×${p.best.r}` })) })}
     <dl class="wlines">${[...s].reverse().map(p => html`<div><dt>${weekTag(p.date, start)}</dt><dd>${setsText(p.sets)}</dd><dd class="when">${shortDate(p.date)}</dd></div>`)}</dl>`, { onMount: mountCharts });
 };
 actions.range = (el, render) => { range = +el.dataset.n; render(); };

@@ -45,14 +45,10 @@ export const e1rm = ({ w, r }) => (r < 1 ? 0 : r === 1 ? w : w * (1 + r / 30));
 export const bestSet = sets => sets.reduce((b, s) => (!b || e1rm(s) > e1rm(b) ? s : b), null);
 
 const byDateDesc = (a, b) => (a.date < b.date ? 1 : -1);
-export const historyOf = (lifts, ex, before) =>
-  lifts.filter(l => l.ex === ex && l.sets.length && (!before || l.date < before)).sort(byDateDesc);
-
-// Compare like with like: the same workout slot first, any other day second.
-export const lastSession = (lifts, ex, day, before) => {
-  const h = historyOf(lifts, ex, before);
-  return h.find(l => l.day === day) ?? h[0] ?? null;
-};
+// Only the same workout counts. Friday looks at Fridays, because what you did before an exercise changes what you can lift.
+export const historyOf = (lifts, ex, day, before) =>
+  lifts.filter(l => l.ex === ex && l.day === day && l.sets.length && (!before || l.date < before)).sort(byDateDesc);
+export const lastSession = (lifts, ex, day, before) => historyOf(lifts, ex, day, before)[0] ?? null;
 
 // What to put on the stack for the next set.
 export function prefill(prev, done, item) {
